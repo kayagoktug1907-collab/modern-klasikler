@@ -1,0 +1,1075 @@
+<!DOCTYPE html>
+<html lang="tr" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Modern Klasikler">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#0b0e14">
+    <link rel="apple-touch-icon" href="icon.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="icon.png">
+    <link rel="apple-touch-icon" sizes="167x167" href="icon.png">
+    <link rel="apple-touch-icon" sizes="152x152" href="icon.png">
+    <link rel="icon" type="image/png" href="icon.png">
+    <link rel="shortcut icon" href="icon.png">
+    <meta name="format-detection" content="telephone=no">
+    <title>Modern Klasikler • Kişisel Kütüphane ve Okuma Analizi</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,600;0,6..72,700;1,6..72,500&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                        serif: ['Newsreader', 'Georgia', 'serif']
+                    }
+                }
+            }
+        };
+    </script>
+    <style>
+        html, body {
+            max-width: 100%;
+            overflow-x: hidden;
+            -webkit-text-size-adjust: 100%;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            background-color: #0b0e14;
+            background-image:
+                radial-gradient(circle at 15% 10%, rgba(200, 162, 88, 0.08), transparent 42%),
+                radial-gradient(circle at 85% 20%, rgba(79, 163, 138, 0.07), transparent 45%),
+                radial-gradient(circle at 50% 95%, rgba(96, 165, 250, 0.06), transparent 50%);
+            color: #f5f5f4;
+            min-height: 100vh;
+            padding-bottom: env(safe-area-inset-bottom, 0px);
+        }
+        .premium-panel {
+            background: linear-gradient(180deg, rgba(22, 27, 39, 0.92) 0%, rgba(15, 19, 29, 0.95) 100%);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+        }
+        .oy-input {
+            background-color: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            transition: border-color 160ms ease, background-color 160ms ease;
+        }
+        .oy-input:focus {
+            outline: none;
+            border-color: rgba(251, 191, 36, 0.55);
+            background-color: rgba(255, 255, 255, 0.06);
+        }
+        .oy-input option {
+            background-color: #161b27;
+            color: #f5f5f4;
+        }
+        #app-modal-panel {
+            max-height: 88dvh;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            overscroll-behavior: contain;
+        }
+    </style>
+</head>
+<body class="antialiased selection:bg-amber-400/30 selection:text-amber-100">
+    <!-- Üst Başlık ve Sekme Gezinmesi -->
+    <header class="sticky top-0 z-40 border-b border-white/[0.08] bg-[#0b0e14]/90 backdrop-blur-md">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 sm:py-4 flex flex-wrap items-center justify-between gap-3 sm:gap-4" style="padding-top: max(0.875rem, env(safe-area-inset-top));">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-10 h-10 rounded-2xl bg-amber-500/15 border border-amber-400/30 flex items-center justify-center text-amber-300">
+                    <i data-lucide="library" class="w-5 h-5"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h1 class="font-serif text-lg sm:text-xl font-bold text-stone-100 leading-tight">Modern Klasikler Kütüphanesi</h1>
+                        <button type="button" id="sync-status-badge" onclick="pullStateFromCloud(true)" title="Bulut eşitlemesini şimdi kontrol et"
+                            class="px-2.5 py-0.5 rounded-full text-[10px] font-bold border transition bg-sky-500/15 text-sky-200 border-sky-400/35 hover:bg-sky-500/25">
+                            Bağlanıyor...
+                        </button>
+                    </div>
+                    <p class="text-[11px] text-stone-400">Bulut senkronizasyonlu kişisel arşiv, okuma takvimi ve detaylı analiz</p>
+                </div>
+            </div>
+
+            <nav class="flex items-center gap-2 p-1 rounded-2xl bg-white/[0.03] border border-white/[0.08] ml-auto">
+                <button type="button" id="nav-tab-catalog" onclick="switchMainTab('catalog')"
+                    class="px-4 py-2 rounded-xl text-xs font-bold border transition flex items-center gap-2 bg-amber-500/20 text-amber-200 border-amber-400/45 shadow-sm">
+                    <i data-lucide="book-open" class="w-4 h-4"></i>
+                    <span>Katalog</span>
+                </button>
+                <button type="button" id="nav-tab-calendar" onclick="switchMainTab('calendar')"
+                    class="px-4 py-2 rounded-xl text-xs font-bold border transition flex items-center gap-2 bg-transparent text-stone-300 border-transparent hover:bg-white/[0.06] hover:text-stone-100">
+                    <i data-lucide="calendar-days" class="w-4 h-4"></i>
+                    <span>Takvim</span>
+                </button>
+                <button type="button" id="nav-tab-analytics" onclick="switchMainTab('analytics')"
+                    class="px-4 py-2 rounded-xl text-xs font-bold border transition flex items-center gap-2 bg-transparent text-stone-300 border-transparent hover:bg-white/[0.06] hover:text-stone-100">
+                    <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+                    <span>Analiz</span>
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+        <!-- KATALOG SEKMESİ -->
+        <section id="section-catalog" class="space-y-6">
+            <div id="catalog-progress-summary" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"></div>
+
+            <div class="premium-panel rounded-3xl border border-white/[0.08] p-5 sm:p-6 space-y-5">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
+                    <div>
+                        <h2 class="font-serif text-xl font-bold text-stone-100">Katalog Filtreleme</h2>
+                        <p id="catalog-subset-count" class="text-xs text-stone-400 mt-0.5"></p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span id="catalog-result-count" class="text-xs font-semibold text-stone-300 mr-1"></span>
+                        <button type="button" id="view-btn-grid" onclick="setCatalogViewMode('grid')"
+                            class="px-3 py-2 rounded-xl text-xs font-bold border transition bg-amber-500/20 text-amber-200 border-amber-400/40">
+                            Izgara
+                        </button>
+                        <button type="button" id="view-btn-list" onclick="setCatalogViewMode('list')"
+                            class="px-3 py-2 rounded-xl text-xs font-bold border transition bg-white/[0.03] text-stone-300 border-white/[0.08]">
+                            Liste
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <input id="filter-search" type="text" placeholder="Kitap, yazar veya tür ara..."
+                        class="oy-input px-3.5 py-2.5 rounded-2xl text-xs text-stone-100">
+
+                    <div id="dropdown-wrapper-genre" class="relative">
+                        <button type="button" onclick="toggleFilterDropdown('genre', event)"
+                            class="oy-input w-full px-3.5 py-2.5 rounded-2xl text-xs text-left text-stone-200 flex items-center justify-between gap-2">
+                            <span id="dropdown-label-genre" class="truncate">Tüm Türler (Çoklu Seçim)</span>
+                            <i data-lucide="chevron-down" class="w-4 h-4 text-stone-400 shrink-0"></i>
+                        </button>
+                        <div id="dropdown-panel-genre" onclick="event.stopPropagation()"
+                            class="hidden absolute left-0 right-0 mt-1.5 p-2 rounded-2xl bg-[#151a26] border border-white/[0.12] shadow-2xl z-30 max-h-60 overflow-y-auto space-y-1"></div>
+                    </div>
+
+                    <div id="dropdown-wrapper-author" class="relative">
+                        <button type="button" onclick="toggleFilterDropdown('author', event)"
+                            class="oy-input w-full px-3.5 py-2.5 rounded-2xl text-xs text-left text-stone-200 flex items-center justify-between gap-2">
+                            <span id="dropdown-label-author" class="truncate">Tüm Yazarlar</span>
+                            <i data-lucide="chevron-down" class="w-4 h-4 text-stone-400 shrink-0"></i>
+                        </button>
+                        <div id="dropdown-panel-author" onclick="event.stopPropagation()"
+                            class="hidden absolute left-0 right-0 mt-1.5 p-2 rounded-2xl bg-[#151a26] border border-white/[0.12] shadow-2xl z-30 max-h-60 overflow-y-auto space-y-1"></div>
+                    </div>
+
+                    <div id="dropdown-wrapper-status" class="relative">
+                        <button type="button" onclick="toggleFilterDropdown('status', event)"
+                            class="oy-input w-full px-3.5 py-2.5 rounded-2xl text-xs text-left text-stone-200 flex items-center justify-between gap-2">
+                            <span id="dropdown-label-status" class="truncate">Tüm Durumlar</span>
+                            <i data-lucide="chevron-down" class="w-4 h-4 text-stone-400 shrink-0"></i>
+                        </button>
+                        <div id="dropdown-panel-status" onclick="event.stopPropagation()"
+                            class="hidden absolute left-0 right-0 mt-1.5 p-2 rounded-2xl bg-[#151a26] border border-white/[0.12] shadow-2xl z-30 max-h-60 overflow-y-auto space-y-1"></div>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <input id="filter-min-pages" type="number" min="0" placeholder="Min sayfa"
+                            class="oy-input w-28 px-3 py-2 rounded-xl text-xs text-stone-100">
+                        <input id="filter-max-pages" type="number" min="0" placeholder="Max sayfa"
+                            class="oy-input w-28 px-3 py-2 rounded-xl text-xs text-stone-100">
+                        <select id="filter-sort" onchange="applyFilters()" class="oy-input px-3 py-2 rounded-xl text-xs text-stone-100">
+                            <option value="series_asc">Dizi Sırası (Artan)</option>
+                            <option value="series_desc">Dizi Sırası (Azalan)</option>
+                            <option value="pages_asc">Sayfa Sayısı (Artan)</option>
+                            <option value="pages_desc">Sayfa Sayısı (Azalan)</option>
+                            <option value="title_asc">Kitap Adı (A–Z)</option>
+                        </select>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="clearCatalogFilters()"
+                            class="px-3.5 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-stone-300 border border-white/[0.1] text-xs font-semibold">
+                            Temizle
+                        </button>
+                        <button type="button" onclick="submitCatalogFilters()"
+                            class="px-4 py-2 rounded-xl bg-amber-500/25 hover:bg-amber-500/35 text-amber-200 border border-amber-400/45 text-xs font-bold">
+                            Filtrele / Listele
+                        </button>
+                    </div>
+                </div>
+
+                <div id="active-filter-chips" class="flex flex-wrap gap-1.5"></div>
+            </div>
+
+            <div class="flex items-center justify-between gap-3 px-1">
+                <span class="text-xs text-stone-400">Koleksiyona yeni bir kitap eklemek için düğmeyi kullanın.</span>
+                <button type="button" onclick="openNewBookModal()"
+                    class="px-4 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-400/40 text-xs font-bold flex items-center gap-1.5">
+                    <i data-lucide="plus" class="w-4 h-4"></i>
+                    <span>Yeni Eser</span>
+                </button>
+            </div>
+
+            <div id="books-grid"></div>
+            <div id="empty-state" class="hidden premium-panel rounded-3xl border border-white/[0.08] p-10 text-center space-y-2">
+                <p class="font-serif text-lg font-bold text-stone-200">Eşleşen eser bulunamadı</p>
+                <p class="text-xs text-stone-400">Filtre kriterlerini değiştirerek tekrar deneyebilirsiniz.</p>
+            </div>
+        </section>
+
+        <!-- TAKVİM SEKMESİ -->
+        <section id="section-calendar" class="hidden space-y-6">
+            <div class="premium-panel rounded-3xl border border-white/[0.08] p-5 sm:p-6 space-y-5">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
+                    <div>
+                        <h2 class="font-serif text-xl font-bold text-stone-100">Okuma Takvimi (2026–2027)</h2>
+                        <p id="calendar-month-summary" class="text-xs text-stone-400 mt-0.5"></p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" onclick="changeCalendarMonth(-1)"
+                            class="p-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-stone-200 border border-white/[0.1] transition">
+                            <i data-lucide="chevron-left" class="w-4 h-4"></i>
+                        </button>
+                        <div id="calendar-month-title"
+                            class="px-4 py-2 rounded-xl bg-sky-500/15 text-sky-200 border border-sky-400/35 text-xs font-bold tabular-nums"></div>
+                        <button type="button" onclick="changeCalendarMonth(1)"
+                            class="p-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-stone-200 border border-white/[0.1] transition">
+                            <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                        </button>
+                        <button type="button" onclick="jumpCalendarToToday()"
+                            class="ml-auto px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/40 text-xs font-bold transition">
+                            Bugün
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-7 gap-2 text-center text-[11px] font-bold uppercase tracking-wider text-stone-400">
+                    <div>Pzt</div>
+                    <div>Sal</div>
+                    <div>Çar</div>
+                    <div>Per</div>
+                    <div>Cum</div>
+                    <div>Cmt</div>
+                    <div>Paz</div>
+                </div>
+                <div id="calendar-days-grid" class="grid grid-cols-7 gap-2"></div>
+            </div>
+        </section>
+
+        <!-- ANALİZ SEKMESİ -->
+        <section id="section-analytics" class="hidden space-y-6">
+            <div class="premium-panel rounded-3xl border border-white/[0.08] p-5 sm:p-6 space-y-5">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
+                    <div>
+                        <h2 class="font-serif text-xl font-bold text-stone-100">Okuma &amp; Kütüphane Analizi</h2>
+                        <p class="text-xs text-stone-400 mt-0.5">Dönem bazlı performans, alışkanlık koçluğu ve çoklu grafik görünümü</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2.5">
+                        <div class="inline-flex items-center gap-1 p-1 rounded-2xl bg-white/[0.03] border border-white/[0.09] shadow-inner">
+                            <button type="button" id="scope-btn-ALL" onclick="setAnalyticsScopeMode('ALL')"
+                                class="px-3 py-1.5 rounded-xl text-xs font-bold transition bg-amber-500/20 text-amber-200 border border-amber-400/40">
+                                Tüm Zamanlar
+                            </button>
+                            <button type="button" id="scope-btn-MONTH" onclick="setAnalyticsScopeMode('MONTH')"
+                                class="px-3 py-1.5 rounded-xl text-xs font-semibold transition text-stone-300 hover:text-stone-100 hover:bg-white/[0.05] border border-transparent">
+                                Seçili Ay
+                            </button>
+                            <button type="button" id="scope-btn-QUARTER" onclick="setAnalyticsScopeMode('QUARTER')"
+                                class="px-3 py-1.5 rounded-xl text-xs font-semibold transition text-stone-300 hover:text-stone-100 hover:bg-white/[0.05] border border-transparent">
+                                Çeyrek
+                            </button>
+                            <button type="button" id="scope-btn-CUSTOM" onclick="setAnalyticsScopeMode('CUSTOM')"
+                                class="px-3 py-1.5 rounded-xl text-xs font-semibold transition text-stone-300 hover:text-stone-100 hover:bg-white/[0.05] border border-transparent">
+                                Özel Aralık
+                            </button>
+                        </div>
+
+                        <select id="analytics-scope-mode" onchange="handleAnalyticsScopeModeChange()" class="hidden">
+                            <option value="ALL" selected>ALL</option>
+                            <option value="MONTH">MONTH</option>
+                            <option value="QUARTER">QUARTER</option>
+                            <option value="CUSTOM">CUSTOM</option>
+                        </select>
+
+                        <div id="analytics-month-controls" class="hidden items-center gap-1.5 px-2.5 py-1.5 rounded-2xl bg-white/[0.03] border border-white/[0.09]">
+                            <i data-lucide="calendar" class="w-3.5 h-3.5 text-amber-300 shrink-0"></i>
+                            <select id="analytics-month-select" onchange="handleAnalyticsMonthSelectChange()"
+                                class="bg-transparent text-xs font-semibold text-stone-100 focus:outline-none cursor-pointer pr-1"></select>
+                        </div>
+
+                        <div id="analytics-quarter-controls" class="hidden items-center gap-1.5 px-2.5 py-1.5 rounded-2xl bg-white/[0.03] border border-white/[0.09]">
+                            <i data-lucide="layers" class="w-3.5 h-3.5 text-sky-300 shrink-0"></i>
+                            <select id="analytics-quarter-select" onchange="renderAnalyticsSection()"
+                                class="bg-transparent text-xs font-semibold text-stone-100 focus:outline-none cursor-pointer pr-1">
+                                <option value="2026-Q1">2026 • 1. Çeyrek (Oca–Mar)</option>
+                                <option value="2026-Q2">2026 • 2. Çeyrek (Nis–Haz)</option>
+                                <option value="2026-Q3">2026 • 3. Çeyrek (Tem–Eyl)</option>
+                                <option value="2026-Q4" selected>2026 • 4. Çeyrek (Eki–Ara)</option>
+                                <option value="2027-Q1">2027 • 1. Çeyrek (Oca–Mar)</option>
+                                <option value="2027-Q2">2027 • 2. Çeyrek (Nis–Haz)</option>
+                                <option value="2027-Q3">2027 • 3. Çeyrek (Tem–Eyl)</option>
+                                <option value="2027-Q4">2027 • 4. Çeyrek (Eki–Ara)</option>
+                            </select>
+                        </div>
+
+                        <div id="analytics-custom-range-controls" class="hidden flex-wrap items-center gap-2 px-3 py-1.5 rounded-2xl bg-white/[0.03] border border-white/[0.09]">
+                            <div class="flex items-center gap-1.5">
+                                <span class="text-[11px] font-semibold text-stone-400">Başlangıç:</span>
+                                <select id="analytics-range-start" onchange="handleCustomRangeChange()"
+                                    class="bg-transparent text-xs font-semibold text-amber-200 focus:outline-none cursor-pointer"></select>
+                            </div>
+                            <span class="text-stone-500 text-xs font-bold">→</span>
+                            <div class="flex items-center gap-1.5">
+                                <span class="text-[11px] font-semibold text-stone-400">Bitiş:</span>
+                                <select id="analytics-range-end" onchange="handleCustomRangeChange()"
+                                    class="bg-transparent text-xs font-semibold text-emerald-200 focus:outline-none cursor-pointer"></select>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="analytics-kpi-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5"></div>
+                <div id="analytics-habit-coach" class="p-4 sm:p-5 rounded-2xl bg-white/[0.025] border border-white/[0.08] space-y-3.5"></div>
+                <div id="analytics-year-matrices" class="grid grid-cols-1 lg:grid-cols-2 gap-4"></div>
+
+                <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+                    <div class="xl:col-span-7 p-5 sm:p-6 rounded-2xl bg-white/[0.025] border border-white/[0.07] space-y-4">
+                        <div class="flex items-center justify-between gap-2">
+                            <div>
+                                <h3 class="font-serif text-lg font-bold text-stone-100">Aylık Okunan Sayfa Grafiği</h3>
+                                <p class="text-xs text-stone-400">Yatay çubuklara tıklayarak o ayın haftalık ve günlük detayını açabilirsiniz</p>
+                            </div>
+                            <span id="analytics-bar-badge" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-200 border border-emerald-400/30 text-[11px] font-bold"></span>
+                        </div>
+                        <div id="analytics-monthly-bars"></div>
+                    </div>
+
+                    <div class="xl:col-span-5 p-5 sm:p-6 rounded-2xl bg-white/[0.025] border border-white/[0.07] space-y-4">
+                        <div>
+                            <h3 class="font-serif text-lg font-bold text-stone-100">Tür Dağılımı Halka Grafiği</h3>
+                            <p class="text-xs text-stone-400">Kütüphanedeki kitapların türlere göre dağılımı</p>
+                        </div>
+                        <div id="analytics-genre-pie"></div>
+                    </div>
+
+                    <div class="xl:col-span-5 p-5 sm:p-6 rounded-2xl bg-white/[0.025] border border-white/[0.07] space-y-4">
+                        <div>
+                            <h3 class="font-serif text-lg font-bold text-stone-100">Kütüphane Durum Dağılımı</h3>
+                            <p class="text-xs text-stone-400">Okunan, okunuyor, satın alınan ve bekleyen eser oranları</p>
+                        </div>
+                        <div id="analytics-status-pie"></div>
+                    </div>
+
+                    <div class="xl:col-span-7 p-5 sm:p-6 rounded-2xl bg-white/[0.025] border border-white/[0.07] space-y-4">
+                        <div class="flex items-center justify-between gap-2">
+                            <div>
+                                <h3 class="font-serif text-lg font-bold text-stone-100">Kümülatif Sayfa İlerleme Eğrisi</h3>
+                                <p class="text-xs text-stone-400">Seçili dönemdeki okuma kayıtlarının birikimli sayfa ivmesi</p>
+                            </div>
+                            <span class="px-2.5 py-1 rounded-xl bg-sky-500/15 text-sky-200 border border-sky-400/30 text-[11px] font-bold">Alan &amp; Çizgi</span>
+                        </div>
+                        <div id="analytics-cumulative-curve"></div>
+                    </div>
+
+                    <div class="xl:col-span-5 p-5 sm:p-6 rounded-2xl bg-white/[0.025] border border-white/[0.07] space-y-4">
+                        <div>
+                            <h3 class="font-serif text-lg font-bold text-stone-100">Haftanın Günlerine Göre Okuma Ritmi</h3>
+                            <p class="text-xs text-stone-400">Hangi günlerde daha fazla sayfa okuduğunuzu gösteren yatay rütbe grafiği</p>
+                        </div>
+                        <div id="analytics-weekday-rhythm"></div>
+                    </div>
+
+                    <div class="xl:col-span-12 p-5 sm:p-6 rounded-2xl bg-white/[0.025] border border-white/[0.07] space-y-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <h3 class="font-serif text-lg font-bold text-stone-100">Eser Bazlı Sayfa Yoğunluğu &amp; Okuma Kaydı Karşılaştırması</h3>
+                                <p class="text-xs text-stone-400">Kitapların toplam sayfa uzunluğu ile seçili dönemdeki kaydedilmiş okuma sayfalarının karşılaştırması</p>
+                            </div>
+                            <div class="flex items-center gap-3 text-[11px] text-stone-300">
+                                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>Eser Sayfası</span>
+                                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>Dönem Okunan</span>
+                            </div>
+                        </div>
+                        <div id="analytics-book-density"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Paylaşılan Etkileşimli Modal Penceresi -->
+    <div id="app-modal"
+         class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-4"
+         style="padding-top: max(0.75rem, env(safe-area-inset-top)); padding-bottom: max(0.75rem, env(safe-area-inset-bottom));">
+        <div id="app-modal-panel"
+             class="w-full max-w-4xl max-h-[88dvh] overflow-y-auto overscroll-contain rounded-3xl bg-[#111520] border border-white/[0.12] p-4 sm:p-6 shadow-2xl"
+             style="-webkit-overflow-scrolling: touch;"></div>
+    </div>
+
+    <!-- Alt Bilgilendirme (Toast) Alanı -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-[60] flex flex-col gap-2 pointer-events-none"></div>
+
+    <script>
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function getLocalIsoDate(dateObj = new Date()) {
+            const y = dateObj.getFullYear();
+            const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+            const d = String(dateObj.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+
+        const nowDate = new Date();
+        let calendarViewYear = (nowDate.getFullYear() === 2026 || nowDate.getFullYear() === 2027) ? nowDate.getFullYear() : 2026;
+        let calendarViewMonth = nowDate.getMonth();
+        let analyticsFocusYear = calendarViewYear;
+        let analyticsFocusMonth = calendarViewMonth;
+        let pendingConfirmAction = null;
+        let bookModalEditMode = false;
+        let activeFilterDropdown = null;
+
+        let draftGenres = [];
+        let draftAuthors = [];
+        let draftStatuses = [];
+        let appliedFilters = { search: '', genres: [], authors: [], statuses: [], minPages: '', maxPages: '' };
+        let currentCatalogView = 'grid';
+
+        const STORAGE_KEY = 'modern_klasikler_kutuphane_v2';
+
+        const DEFAULT_BOOKS = [
+            { id: 'mk-1', seriesNo: 1, title: 'Sineklerin Tanrısı', author: 'William Golding', genre: 'Roman', pages: 264, year: 1954, owned: true, reading: false, read: true, customCoverUrl: '', summary: 'Issız bir adada mahsur kalan çocukların uygarlık ve güç ilişkileriyle sınanmasını anlatan klasik roman.', links: { iskultur: 'https://www.iskultur.com.tr/sineklerin-tanrisi.aspx', amazon: '', sahaf: '' } },
+            { id: 'mk-2', seriesNo: 2, title: 'Bilinmeyen Bir Adanın Öyküsü', author: 'José Saramago', genre: 'Novella', pages: 64, year: 1998, owned: true, reading: false, read: true, customCoverUrl: '', summary: 'Haritalarda yer almayan bir adayı bulmak için yola çıkan adamın felsefi yolculuğu.', links: { iskultur: 'https://www.iskultur.com.tr/', amazon: '', sahaf: '' } },
+            { id: 'mk-3', seriesNo: 3, title: 'Otomatik Portakal', author: 'Anthony Burgess', genre: 'Distopya', pages: 208, year: 1962, owned: true, reading: true, read: false, customCoverUrl: '', summary: 'Özgür irade ve ıslah mekanizmaları üzerine sarsıcı yakın gelecek distopyası.', links: { iskultur: 'https://www.iskultur.com.tr/otomatik-portakal.aspx', amazon: '', sahaf: '' } },
+            { id: 'mk-7', seriesNo: 7, title: 'Aforizmalar', author: 'Franz Kafka', genre: 'Deneme', pages: 96, year: 1917, owned: true, reading: false, read: false, customCoverUrl: '', summary: 'Kafka'nın sabır, hakikat ve bilinç üzerine yoğunlaştırılmış düşünceleri.', links: { iskultur: 'https://www.iskultur.com.tr/', amazon: '', sahaf: '' } },
+            { id: 'mk-8', seriesNo: 8, title: 'Kopyalanmış Adam', author: 'José Saramago', genre: 'Roman', pages: 336, year: 2002, owned: false, reading: false, read: false, customCoverUrl: '', summary: 'Kendisine tıpatıp benzeyen bir figüranla karşılaşan tarih öğretmeninin kimlik sorgulaması.', links: { iskultur: 'https://www.iskultur.com.tr/', amazon: '', sahaf: '' } },
+            { id: 'mk-10', seriesNo: 10, title: 'Beyaz Diş', author: 'Jack London', genre: 'Macera', pages: 248, year: 1906, owned: true, reading: false, read: false, customCoverUrl: '', summary: 'Vahşi doğadan insan dünyasına uzanan kurt-köpek kırması Beyaz Diş'in yaşam öyküsü.', links: { iskultur: 'https://www.iskultur.com.tr/', amazon: '', sahaf: '' } },
+            { id: 'mk-11', seriesNo: 11, title: 'Üç Örnek Öykü Ve Bir Önsöz', author: 'Miguel de Unamuno', genre: 'Öykü', pages: 136, year: 1920, owned: false, reading: false, read: false, customCoverUrl: '', summary: 'Kurmaca ile gerçeklik arasındaki sınırları zorlayan üç felsefi öykü.', links: { iskultur: 'https://www.iskultur.com.tr/', amazon: '', sahaf: '' } },
+            { id: 'mk-21', seriesNo: 21, title: 'Satranç', author: 'Stefan Zweig', genre: 'Novella', pages: 64, year: 1941, owned: true, reading: false, read: true, customCoverUrl: '', summary: 'İzolasyonun ve satranç tutkusunun insan zihnindeki yankılarını anlatan novella.', links: { iskultur: 'https://www.iskultur.com.tr/satranc-3.aspx', amazon: '', sahaf: '' } },
+            { id: 'mk-26', seriesNo: 26, title: 'Dönüşüm', author: 'Franz Kafka', genre: 'Novella', pages: 80, year: 1915, owned: true, reading: true, read: false, customCoverUrl: '', summary: 'Gregor Samsa'nın bir sabah dev bir böceğe dönüşmesiyle başlayan yabancılaşma anlatısı.', links: { iskultur: 'https://www.iskultur.com.tr/donusum-2.aspx', amazon: '', sahaf: '' } }
+        ];
+
+        const DEFAULT_READING_LOGS = [
+            { id: 'log-1', date: '2026-10-14', bookId: 'mk-1', pagesRead: 42, note: 'Ada başlangıcı ve toplantılar' },
+            { id: 'log-2', date: '2026-10-15', bookId: 'mk-1', pagesRead: 48, note: 'Avcıların yükselişi' },
+            { id: 'log-3', date: '2026-11-08', bookId: 'mk-11', pagesRead: 56, note: 'İlk öyküler okundu' },
+            { id: 'log-5', date: '2026-12-01', bookId: 'mk-7', pagesRead: 24, note: 'Gregor Samsa'nın uyanışı' },
+            { id: 'log-6', date: '2026-12-03', bookId: 'mk-7', pagesRead: 28, note: 'Aileyle ilk yüzleşme' },
+            { id: 'log-7', date: '2026-12-04', bookId: 'mk-7', pagesRead: 18, note: 'Akşam okuma seansı' }
+        ];
+
+        let appState = {
+            books: DEFAULT_BOOKS.map(b => ({ ...b, links: { ...b.links, notFound: {} } })),
+            readingLogs: DEFAULT_READING_LOGS.map(l => ({ ...l }))
+        };
+
+        let memoryFallbackStorage = '';
+
+        function readPersistedRaw() {
+            try {
+                const val = window.localStorage.getItem(STORAGE_KEY);
+                if (val) return val;
+            } catch (_) {}
+            if (memoryFallbackStorage) return memoryFallbackStorage;
+            try {
+                if (typeof window.name === 'string' && window.name.startsWith('MK_STATE_V2:')) {
+                    return window.name.slice('MK_STATE_V2:'.length);
+                }
+            } catch (_) {}
+            return '';
+        }
+
+        function writePersistedRaw(serialized) {
+            memoryFallbackStorage = serialized;
+            try {
+                window.localStorage.setItem(STORAGE_KEY, serialized);
+            } catch (_) {}
+            try {
+                if (serialized.length < 4500000) {
+                    window.name = `MK_STATE_V2:${serialized}`;
+                }
+            } catch (_) {}
+        }
+
+        const SUPABASE_URL = 'https://knjnghjkwpynualiapan.supabase.co';
+        const SUPABASE_ANON_KEY = 'sb_publishable_bz-vBv5NgD0ku_OZUovo8g_wrSxAJ97';
+        const SYNC_ROW_ID = 'modern-klasikler-main';
+
+        const supabaseClient = (typeof window.supabase !== 'undefined' && SUPABASE_URL && SUPABASE_ANON_KEY)
+            ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+            : null;
+
+        let isApplyingRemoteState = false;
+        let cloudPushTimer = null;
+        let realtimeChannel = null;
+
+        function setSyncBadge(mode, text) {
+            const badge = document.getElementById('sync-status-badge');
+            if (!badge) return;
+            badge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-bold border transition';
+            if (mode === 'syncing') badge.classList.add('bg-sky-500/15', 'text-sky-200', 'border-sky-400/35');
+            else if (mode === 'live') badge.classList.add('bg-emerald-500/15', 'text-emerald-200', 'border-emerald-400/35');
+            else if (mode === 'offline') badge.classList.add('bg-amber-500/15', 'text-amber-200', 'border-amber-400/35');
+            else badge.classList.add('bg-white/[0.05]', 'text-stone-300', 'border-white/[0.12]');
+            badge.textContent = text;
+        }
+
+        function refreshAllViewsAfterSync() {
+            renderFilterDropdowns();
+            applyFilters();
+            renderCatalogProgressSummary();
+            renderActiveFilterChips();
+            renderCalendarView();
+            renderAnalyticsSection();
+            if (window.lucide) lucide.createIcons();
+        }
+
+        async function pushStateToCloudNow() {
+            if (!supabaseClient || isApplyingRemoteState) return;
+            setSyncBadge('syncing', 'Eşitleniyor...');
+            try {
+                const { error } = await supabaseClient
+                    .from('library_sync')
+                    .upsert({ id: SYNC_ROW_ID, payload: appState, updated_at: new Date().toISOString() });
+                if (error) {
+                    setSyncBadge('offline', 'Bulut Hatası');
+                    return;
+                }
+                setSyncBadge('live', 'Canlı Eşitli');
+            } catch (_) {
+                setSyncBadge('offline', 'Çevrimdışı');
+            }
+        }
+
+        function scheduleCloudPush(delayMs = 350) {
+            if (!supabaseClient || isApplyingRemoteState) return;
+            if (cloudPushTimer) clearTimeout(cloudPushTimer);
+            cloudPushTimer = setTimeout(() => pushStateToCloudNow(), delayMs);
+        }
+
+        async function pullStateFromCloud(showFeedback = false) {
+            if (!supabaseClient) {
+                setSyncBadge('local', 'Yerel Mod');
+                return;
+            }
+            setSyncBadge('syncing', 'Kontrol ediliyor...');
+            try {
+                const { data, error } = await supabaseClient
+                    .from('library_sync')
+                    .select('payload, updated_at')
+                    .eq('id', SYNC_ROW_ID)
+                    .maybeSingle();
+                if (error) {
+                    setSyncBadge('offline', 'Bulut Hatası');
+                    return;
+                }
+                if (!data || !data.payload) {
+                    await pushStateToCloudNow();
+                    return;
+                }
+                const nextState = {
+                    books: Array.isArray(data.payload.books) ? data.payload.books : appState.books,
+                    readingLogs: Array.isArray(data.payload.readingLogs) ? data.payload.readingLogs : appState.readingLogs
+                };
+                if (JSON.stringify(nextState) !== JSON.stringify({ books: appState.books, readingLogs: appState.readingLogs })) {
+                    isApplyingRemoteState = true;
+                    try {
+                        appState.books = nextState.books;
+                        appState.readingLogs = nextState.readingLogs;
+                        writePersistedRaw(JSON.stringify(appState));
+                        refreshAllViewsAfterSync();
+                        if (showFeedback) showToast('Buluttaki güncel veriler yüklendi.');
+                    } finally {
+                        isApplyingRemoteState = false;
+                    }
+                } else if (showFeedback) {
+                    showToast('Kütüphane zaten güncel.');
+                }
+                setSyncBadge('live', 'Canlı Eşitli');
+            } catch (_) {
+                setSyncBadge('offline', 'Çevrimdışı');
+            }
+        }
+
+        function subscribeRealtimeSync() {
+            if (!supabaseClient || realtimeChannel) return;
+            realtimeChannel = supabaseClient
+                .channel(`library-sync-${SYNC_ROW_ID}`)
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'library_sync', filter: `id=eq.${SYNC_ROW_ID}` }, (payload) => {
+                    const nextPayload = payload.new?.payload;
+                    if (!nextPayload || isApplyingRemoteState) return;
+                    const nextState = {
+                        books: Array.isArray(nextPayload.books) ? nextPayload.books : appState.books,
+                        readingLogs: Array.isArray(nextPayload.readingLogs) ? nextPayload.readingLogs : appState.readingLogs
+                    };
+                    if (JSON.stringify(nextState) === JSON.stringify({ books: appState.books, readingLogs: appState.readingLogs })) return;
+                    isApplyingRemoteState = true;
+                    try {
+                        appState.books = nextState.books;
+                        appState.readingLogs = nextState.readingLogs;
+                        writePersistedRaw(JSON.stringify(appState));
+                        refreshAllViewsAfterSync();
+                        setSyncBadge('live', 'Canlı Eşitli');
+                        showToast('Diğer cihazdaki değişiklik eşitlendi.');
+                    } finally {
+                        isApplyingRemoteState = false;
+                    }
+                })
+                .subscribe((status) => {
+                    if (status === 'SUBSCRIBED') setSyncBadge('live', 'Canlı Eşitli');
+                });
+        }
+
+        function saveState() {
+            try {
+                writePersistedRaw(JSON.stringify(appState));
+                scheduleCloudPush(350);
+            } catch (_) {}
+        }
+
+        function loadState() {
+            try {
+                const raw = readPersistedRaw();
+                if (!raw) {
+                    saveState();
+                    return;
+                }
+                const parsed = JSON.parse(raw);
+                if (parsed && Array.isArray(parsed.books) && parsed.books.length > 0) {
+                    appState.books = parsed.books;
+                }
+                if (parsed && Array.isArray(parsed.readingLogs)) {
+                    appState.readingLogs = parsed.readingLogs;
+                }
+            } catch (_) {}
+        }
+
+        function showToast(message) {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+            const el = document.createElement('div');
+            el.className = 'px-4 py-2.5 rounded-2xl bg-[#181e2e] border border-amber-400/35 text-xs font-semibold text-stone-100 shadow-xl';
+            el.textContent = message;
+            container.appendChild(el);
+            setTimeout(() => {
+                el.style.opacity = '0';
+                el.style.transition = 'opacity 250ms ease';
+                setTimeout(() => el.remove(), 260);
+            }, 2400);
+        }
+
+        function openModal(htmlContent) {
+            const modal = document.getElementById('app-modal');
+            const panel = document.getElementById('app-modal-panel');
+            if (!modal || !panel) return;
+            panel.innerHTML = htmlContent;
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            if (window.lucide) lucide.createIcons();
+        }
+
+        function closeModal() {
+            const modal = document.getElementById('app-modal');
+            if (!modal) return;
+            pendingConfirmAction = null;
+            bookModalEditMode = false;
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        document.addEventListener('click', (e) => {
+            const modal = document.getElementById('app-modal');
+            const panel = document.getElementById('app-modal-panel');
+            if (modal && !modal.classList.contains('hidden') && e.target === modal && panel && !panel.contains(e.target)) {
+                closeModal();
+            }
+            if (activeFilterDropdown) {
+                const wrapper = document.getElementById(`dropdown-wrapper-${activeFilterDropdown}`);
+                if (!wrapper || !wrapper.contains(e.target)) closeAllFilterDropdowns();
+            }
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                closeModal();
+                closeAllFilterDropdowns();
+            }
+        });
+
+        function closeAllFilterDropdowns() {
+            ['author', 'status', 'genre'].forEach(key => {
+                const p = document.getElementById(`dropdown-panel-${key}`);
+                if (p) p.classList.add('hidden');
+            });
+            activeFilterDropdown = null;
+        }
+
+        function toggleFilterDropdown(key, event) {
+            if (event) event.stopPropagation();
+            const targetPanel = document.getElementById(`dropdown-panel-${key}`);
+            if (!targetPanel) return;
+            const willOpen = targetPanel.classList.contains('hidden');
+            closeAllFilterDropdowns();
+            if (willOpen) {
+                renderFilterDropdowns();
+                targetPanel.classList.remove('hidden');
+                activeFilterDropdown = key;
+            }
+        }
+
+        function toggleMultiDraftValue(type, value, event) {
+            if (event) event.stopPropagation();
+            const arr = type === 'genre' ? draftGenres : type === 'author' ? draftAuthors : draftStatuses;
+            const idx = arr.indexOf(value);
+            if (idx >= 0) arr.splice(idx, 1);
+            else arr.push(value);
+            renderFilterDropdowns();
+        }
+
+        function renderFilterDropdowns() {
+            const genres = Array.from(new Set((appState.books || []).map(b => b.genre).filter(Boolean))).sort();
+            const authors = Array.from(new Set((appState.books || []).map(b => b.author).filter(Boolean))).sort();
+            const statuses = [
+                { id: 'OWNED', label: 'Satın Alınan' },
+                { id: 'NOT_OWNED', label: 'Satın Alınacak' },
+                { id: 'READING', label: 'Okunuyor' },
+                { id: 'READ', label: 'Okunan' },
+                { id: 'UNREAD', label: 'Okunmamış' }
+            ];
+
+            const genrePanel = document.getElementById('dropdown-panel-genre');
+            if (genrePanel) {
+                genrePanel.innerHTML = genres.map(g => {
+                    const checked = draftGenres.includes(g);
+                    return `<button type="button" onclick="toggleMultiDraftValue('genre', '${escapeHtml(g)}', event)" class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs text-left transition ${checked ? 'bg-amber-500/20 text-amber-200 font-semibold' : 'text-stone-200 hover:bg-white/[0.05]'}"><span class="truncate">${escapeHtml(g)}</span><span class="w-4 h-4 rounded border flex items-center justify-center text-[10px] ${checked ? 'bg-amber-400 text-slate-950 border-amber-400 font-bold' : 'border-white/20'}">${checked ? '✓' : ''}</span></button>`;
+                }).join('');
+            }
+
+            const authorPanel = document.getElementById('dropdown-panel-author');
+            if (authorPanel) {
+                authorPanel.innerHTML = authors.map(a => {
+                    const checked = draftAuthors.includes(a);
+                    return `<button type="button" onclick="toggleMultiDraftValue('author', '${escapeHtml(a)}', event)" class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs text-left transition ${checked ? 'bg-amber-500/20 text-amber-200 font-semibold' : 'text-stone-200 hover:bg-white/[0.05]'}"><span class="truncate">${escapeHtml(a)}</span><span class="w-4 h-4 rounded border flex items-center justify-center text-[10px] ${checked ? 'bg-amber-400 text-slate-950 border-amber-400 font-bold' : 'border-white/20'}">${checked ? '✓' : ''}</span></button>`;
+                }).join('');
+            }
+
+            const statusPanel = document.getElementById('dropdown-panel-status');
+            if (statusPanel) {
+                statusPanel.innerHTML = statuses.map(s => {
+                    const checked = draftStatuses.includes(s.id);
+                    return `<button type="button" onclick="toggleMultiDraftValue('status', '${escapeHtml(s.id)}', event)" class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs text-left transition ${checked ? 'bg-amber-500/20 text-amber-200 font-semibold' : 'text-stone-200 hover:bg-white/[0.05]'}"><span class="truncate">${escapeHtml(s.label)}</span><span class="w-4 h-4 rounded border flex items-center justify-center text-[10px] ${checked ? 'bg-amber-400 text-slate-950 border-amber-400 font-bold' : 'border-white/20'}">${checked ? '✓' : ''}</span></button>`;
+                }).join('');
+            }
+
+            const gLabel = document.getElementById('dropdown-label-genre');
+            if (gLabel) gLabel.textContent = draftGenres.length ? `Tür (${draftGenres.length}): ${draftGenres.join(', ')}` : 'Tüm Türler (Çoklu Seçim)';
+            const aLabel = document.getElementById('dropdown-label-author');
+            if (aLabel) aLabel.textContent = draftAuthors.length ? `Yazar (${draftAuthors.length}): ${draftAuthors.join(', ')}` : 'Tüm Yazarlar';
+            const statusMap = Object.fromEntries(statuses.map(x => [x.id, x.label]));
+            const sLabel = document.getElementById('dropdown-label-status');
+            if (sLabel) sLabel.textContent = draftStatuses.length ? `Durum (${draftStatuses.length}): ${draftStatuses.map(x => statusMap[x] || x).join(', ')}` : 'Tüm Durumlar';
+        }
+
+        function applyFilters() {
+            const grid = document.getElementById('books-grid');
+            const emptyState = document.getElementById('empty-state');
+            if (!grid) return;
+
+            const search = (appliedFilters.search || '').trim().toLowerCase();
+            const genres = appliedFilters.genres || [];
+            const authors = appliedFilters.authors || [];
+            const statuses = appliedFilters.statuses || [];
+            const minPages = appliedFilters.minPages !== '' ? Number(appliedFilters.minPages) : null;
+            const maxPages = appliedFilters.maxPages !== '' ? Number(appliedFilters.maxPages) : null;
+            const sortVal = document.getElementById('filter-sort')?.value || 'series_asc';
+
+            let list = (appState.books || []).filter(b => {
+                if (search && !`${b.title || ''} ${b.author || ''} ${b.genre || ''}`.toLowerCase().includes(search)) return false;
+                if (genres.length > 0 && !genres.includes(b.genre)) return false;
+                if (authors.length > 0 && !authors.includes(b.author)) return false;
+                if (minPages !== null && Number(b.pages || 0) < minPages) return false;
+                if (maxPages !== null && Number(b.pages || 0) > maxPages) return false;
+                if (statuses.length > 0) {
+                    const ok = statuses.some(st => {
+                        if (st === 'OWNED') return Boolean(b.owned);
+                        if (st === 'NOT_OWNED') return !b.owned;
+                        if (st === 'READING') return Boolean(b.reading);
+                        if (st === 'READ') return Boolean(b.read);
+                        if (st === 'UNREAD') return !b.read && !b.reading;
+                        return false;
+                    });
+                    if (!ok) return false;
+                }
+                return true;
+            });
+
+            list.sort((a, b) => {
+                if (sortVal === 'series_desc') return (b.seriesNo || 0) - (a.seriesNo || 0);
+                if (sortVal === 'pages_asc') return (a.pages || 0) - (b.pages || 0);
+                if (sortVal === 'pages_desc') return (b.pages || 0) - (a.pages || 0);
+                if (sortVal === 'title_asc') return String(a.title || '').localeCompare(String(b.title || ''), 'tr');
+                return (a.seriesNo || 0) - (b.seriesNo || 0);
+            });
+
+            const totalBooksCount = (appState.books || []).length;
+            const countEl = document.getElementById('catalog-result-count');
+            if (countEl) countEl.textContent = `${list.length} eser listeleniyor`;
+            const subsetCountEl = document.getElementById('catalog-subset-count');
+            if (subsetCountEl) subsetCountEl.textContent = `${totalBooksCount} eserden ${list.length} tanesi listeleniyor`;
+
+            if (list.length === 0) {
+                grid.innerHTML = '';
+                if (emptyState) emptyState.classList.remove('hidden');
+                return;
+            }
+            if (emptyState) emptyState.classList.add('hidden');
+
+            grid.className = 'grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 items-stretch';
+            grid.innerHTML = list.map(b => `
+                <article onclick="openBookDetailModal('${escapeHtml(b.id)}')" class="cursor-pointer group rounded-2xl bg-white/[0.025] hover:bg-white/[0.045] border border-white/[0.08] p-3.5 flex flex-col justify-between gap-3 h-full transition">
+                    <div class="w-full h-44 rounded-xl bg-gradient-to-br from-amber-500/15 via-white/[0.03] to-sky-500/10 border border-white/[0.08] flex flex-col items-center justify-center p-3 text-center">
+                        <span class="text-[10px] font-bold uppercase tracking-widest text-amber-300/80 mb-1">#${b.seriesNo || '—'}</span>
+                        <span class="font-serif text-sm font-bold text-stone-100 line-clamp-3">${escapeHtml(b.title)}</span>
+                    </div>
+                    <div class="space-y-1">
+                        <h3 class="font-serif text-sm font-bold text-stone-100 leading-snug line-clamp-2">${escapeHtml(b.title)}</h3>
+                        <p class="text-xs text-stone-300 truncate">${escapeHtml(b.author)}</p>
+                        <p class="text-[11px] text-stone-400 tabular-nums">${escapeHtml(b.genre || 'Klasik')} • ${b.pages || 0} sf.</p>
+                    </div>
+                    <div class="grid grid-cols-3 gap-1 pt-2 border-t border-white/[0.06]" onclick="event.stopPropagation()">
+                        <button type="button" onclick="toggleBookStatusWithConfirm('${escapeHtml(b.id)}', 'owned')" class="py-1.5 rounded-lg text-[10px] font-bold border ${b.owned ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40' : 'bg-white/[0.03] text-stone-400 border-white/[0.08]'}">Alındı</button>
+                        <button type="button" onclick="toggleBookStatusWithConfirm('${escapeHtml(b.id)}', 'reading')" class="py-1.5 rounded-lg text-[10px] font-bold border ${b.reading ? 'bg-sky-500/20 text-sky-200 border-sky-400/40' : 'bg-white/[0.03] text-stone-400 border-white/[0.08]'}">Okunuyor</button>
+                        <button type="button" onclick="toggleBookStatusWithConfirm('${escapeHtml(b.id)}', 'read')" class="py-1.5 rounded-lg text-[10px] font-bold border ${b.read ? 'bg-amber-500/20 text-amber-200 border-amber-400/40' : 'bg-white/[0.03] text-stone-400 border-white/[0.08]'}">Okundu</button>
+                    </div>
+                </article>
+            `).join('');
+        }
+
+        function renderActiveFilterChips() {
+            const container = document.getElementById('active-filter-chips');
+            if (!container) return;
+            const chips = [];
+            if (appliedFilters.search) chips.push(`Arama: "${appliedFilters.search}"`);
+            (appliedFilters.genres || []).forEach(g => chips.push(`Tür: ${g}`));
+            (appliedFilters.authors || []).forEach(a => chips.push(`Yazar: ${a}`));
+            container.innerHTML = chips.map(label => `<span class="px-2.5 py-1 rounded-xl bg-amber-500/15 text-amber-200 border border-amber-400/30 text-[11px] font-semibold">${escapeHtml(label)}</span>`).join('');
+        }
+
+        function renderCatalogProgressSummary() {
+            const container = document.getElementById('catalog-progress-summary');
+            if (!container) return;
+            const books = appState.books || [];
+            const totalBooks = books.length;
+            const readCount = books.filter(b => b.read).length;
+            const ownedCount = books.filter(b => b.owned).length;
+            const totalPages = books.reduce((s, b) => s + (Number(b.pages) || 0), 0);
+            const readPages = books.reduce((s, b) => s + (b.read ? (Number(b.pages) || 0) : 0), 0);
+
+            container.innerHTML = `
+                <div class="premium-panel rounded-2xl border border-white/[0.08] p-4">
+                    <p class="text-[11px] text-stone-400 uppercase font-semibold">Okunan Eser</p>
+                    <p class="text-xl font-bold text-amber-300 mt-1 tabular-nums">${readCount} / ${totalBooks}</p>
+                </div>
+                <div class="premium-panel rounded-2xl border border-white/[0.08] p-4">
+                    <p class="text-[11px] text-stone-400 uppercase font-semibold">Okunan Sayfa</p>
+                    <p class="text-xl font-bold text-emerald-300 mt-1 tabular-nums">${readPages} / ${totalPages}</p>
+                </div>
+                <div class="premium-panel rounded-2xl border border-white/[0.08] p-4">
+                    <p class="text-[11px] text-stone-400 uppercase font-semibold">Satın Alınan</p>
+                    <p class="text-xl font-bold text-sky-300 mt-1 tabular-nums">${ownedCount} / ${totalBooks}</p>
+                </div>
+                <div class="premium-panel rounded-2xl border border-white/[0.08] p-4">
+                    <p class="text-[11px] text-stone-400 uppercase font-semibold">Okuma Kaydı</p>
+                    <p class="text-xl font-bold text-rose-300 mt-1 tabular-nums">${(appState.readingLogs || []).length} kayıt</p>
+                </div>
+            `;
+        }
+
+        function toggleBookStatusWithConfirm(bookId, field) {
+            const book = (appState.books || []).find(b => b.id === bookId);
+            if (!book) return;
+            book[field] = !Boolean(book[field]);
+            if (field === 'read' && book.read) book.reading = false;
+            if (field === 'reading' && book.reading) book.read = false;
+            saveState();
+            applyFilters();
+            renderCatalogProgressSummary();
+            showToast(`"${book.title}" güncellendi.`);
+        }
+
+        function openBookDetailModal(bookId) {
+            const book = (appState.books || []).find(b => b.id === bookId);
+            if (!book) return;
+            openModal(`
+                <div class="space-y-4">
+                    <div class="flex items-start justify-between border-b border-white/[0.08] pb-3">
+                        <div>
+                            <h3 class="font-serif text-xl font-bold text-stone-100">${escapeHtml(book.title)}</h3>
+                            <p class="text-xs text-stone-300">${escapeHtml(book.author)} • ${book.pages || 0} Sayfa</p>
+                        </div>
+                        <button type="button" onclick="closeModal()" class="p-1.5 rounded-xl hover:bg-white/[0.08] text-stone-400"><i data-lucide="x" class="w-4 h-4"></i></button>
+                    </div>
+                    <p class="text-sm text-stone-300 leading-relaxed">${escapeHtml(book.summary || '')}</p>
+                </div>
+            `);
+        }
+
+        function openNewBookModal() {
+            openModal(`
+                <form onsubmit="createNewBook(event)" class="space-y-3">
+                    <h3 class="font-serif text-lg font-bold text-stone-100">Yeni Eser</h3>
+                    <input id="new-book-title" type="text" required placeholder="Kitap Adı" class="oy-input w-full px-3 py-2 rounded-xl text-xs text-stone-100">
+                    <input id="new-book-author" type="text" required placeholder="Yazar" class="oy-input w-full px-3 py-2 rounded-xl text-xs text-stone-100">
+                    <input id="new-book-pages" type="number" min="1" value="120" class="oy-input w-full px-3 py-2 rounded-xl text-xs text-stone-100">
+                    <div class="flex justify-end gap-2">
+                        <button type="button" onclick="closeModal()" class="px-3 py-1.5 rounded-xl bg-white/[0.05] text-xs">İptal</button>
+                        <button type="submit" class="px-4 py-1.5 rounded-xl bg-emerald-500/25 text-emerald-200 text-xs font-bold">Kaydet</button>
+                    </div>
+                </form>
+            `);
+        }
+
+        function createNewBook(event) {
+            event.preventDefault();
+            const title = (document.getElementById('new-book-title')?.value || '').trim();
+            const author = (document.getElementById('new-book-author')?.value || '').trim();
+            const pages = Number(document.getElementById('new-book-pages')?.value || 120);
+            if (!title || !author) return;
+            appState.books.push({ id: `mk-${Date.now()}`, seriesNo: appState.books.length + 1, title, author, genre: 'Roman', pages, owned: false, reading: false, read: false, summary: '', links: {} });
+            saveState();
+            closeModal();
+            applyFilters();
+            renderCatalogProgressSummary();
+            showToast('Yeni eser eklendi.');
+        }
+
+        function renderCalendarView() {
+            const gridEl = document.getElementById('calendar-days-grid');
+            const titleEl = document.getElementById('calendar-month-title');
+            if (!gridEl || !titleEl) return;
+            const monthNames = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+            titleEl.textContent = `${monthNames[calendarViewMonth]} ${calendarViewYear}`;
+            const daysInMonth = new Date(calendarViewYear, calendarViewMonth + 1, 0).getDate();
+            const pagesByDate = {};
+            (appState.readingLogs || []).forEach(l => { pagesByDate[l.date] = (pagesByDate[l.date] || 0) + (Number(l.pagesRead) || 0); });
+            gridEl.innerHTML = Array.from({ length: daysInMonth }, (_, idx) => {
+                const d = idx + 1;
+                const iso = `${calendarViewYear}-${String(calendarViewMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                const p = pagesByDate[iso] || 0;
+                return `<button type="button" onclick="openDayModal('${iso}')" class="min-h-[72px] p-2 rounded-2xl border border-white/[0.08] bg-white/[0.025] text-left flex flex-col justify-between"><span class="text-xs font-bold">${d}</span><span class="text-[11px] text-emerald-300 tabular-nums">${p > 0 ? `${p} sf.` : '—'}</span></button>`;
+            }).join('');
+        }
+
+        function openDayModal(isoDate) {
+            const bookOptions = (appState.books || []).map(b => `<option value="${escapeHtml(b.id)}">${escapeHtml(b.title)}</option>`).join('');
+            openModal(`
+                <form onsubmit="addReadingLogForDate(event, '${escapeHtml(isoDate)}')" class="space-y-3">
+                    <h3 class="font-serif text-lg font-bold">${escapeHtml(isoDate)} • Okuma Ekle</h3>
+                    <select id="day-log-book" class="oy-input w-full px-3 py-2 rounded-xl text-xs">${bookOptions}</select>
+                    <input id="day-log-pages" type="number" min="1" required placeholder="Sayfa sayısı" class="oy-input w-full px-3 py-2 rounded-xl text-xs">
+                    <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-500/25 text-emerald-200 text-xs font-bold">Kaydet</button>
+                </form>
+            `);
+        }
+
+        function addReadingLogForDate(event, isoDate) {
+            event.preventDefault();
+            const bookId = document.getElementById('day-log-book')?.value;
+            const pagesRead = Number(document.getElementById('day-log-pages')?.value || 0);
+            if (!bookId || pagesRead <= 0) return;
+            appState.readingLogs.push({ id: `log-${Date.now()}`, date: isoDate, bookId, pagesRead });
+            saveState();
+            renderCalendarView();
+            renderAnalyticsSection();
+            closeModal();
+            showToast('Okuma kaydı eklendi.');
+        }
+
+        function changeCalendarMonth(delta) {
+            const target = new Date(calendarViewYear, calendarViewMonth + delta, 1);
+            calendarViewYear = target.getFullYear();
+            calendarViewMonth = target.getMonth();
+            renderCalendarView();
+        }
+
+        function jumpCalendarToToday() {
+            const t = new Date();
+            calendarViewYear = t.getFullYear();
+            calendarViewMonth = t.getMonth();
+            renderCalendarView();
+        }
+
+        function initAnalyticsSelectors() {}
+        function setAnalyticsScopeMode(m) { renderAnalyticsSection(); }
+        function handleAnalyticsScopeModeChange() { renderAnalyticsSection(); }
+        function handleCustomRangeChange() { renderAnalyticsSection(); }
+        function handleAnalyticsMonthSelectChange() { renderAnalyticsSection(); }
+
+        function renderAnalyticsSection() {
+            const kpiGrid = document.getElementById('analytics-kpi-grid');
+            if (!kpiGrid) return;
+            const totalPages = (appState.readingLogs || []).reduce((s, l) => s + (Number(l.pagesRead) || 0), 0);
+            kpiGrid.innerHTML = `<div class="p-4 rounded-2xl bg-white/[0.03] border border-white/[0.08]"><p class="text-xs text-stone-400">Toplam Okunan</p><p class="text-2xl font-bold text-amber-300 mt-1 tabular-nums">${totalPages} sf.</p></div>`;
+        }
+
+        function switchMainTab(tab) {
+            ['catalog', 'calendar', 'analytics'].forEach(t => {
+                document.getElementById(`section-${t}`)?.classList.toggle('hidden', t !== tab);
+            });
+            if (tab === 'calendar') renderCalendarView();
+            if (tab === 'analytics') renderAnalyticsSection();
+            if (tab === 'catalog') applyFilters();
+        }
+
+        function setCatalogViewMode(mode) {
+            currentCatalogView = mode;
+            applyFilters();
+        }
+
+        function submitCatalogFilters() {
+            appliedFilters = {
+                search: document.getElementById('filter-search')?.value || '',
+                genres: [...draftGenres],
+                authors: [...draftAuthors],
+                statuses: [...draftStatuses],
+                minPages: document.getElementById('filter-min-pages')?.value || '',
+                maxPages: document.getElementById('filter-max-pages')?.value || ''
+            };
+            applyFilters();
+            renderActiveFilterChips();
+        }
+
+        function clearCatalogFilters() {
+            draftGenres = [];
+            draftAuthors = [];
+            draftStatuses = [];
+            appliedFilters = { search: '', genres: [], authors: [], statuses: [], minPages: '', maxPages: '' };
+            applyFilters();
+            renderActiveFilterChips();
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            loadState();
+            renderFilterDropdowns();
+            applyFilters();
+            renderCatalogProgressSummary();
+            renderCalendarView();
+            renderAnalyticsSection();
+            if (window.lucide) lucide.createIcons();
+            pullStateFromCloud(false);
+            subscribeRealtimeSync();
+        });
+    </script>
+</body>
+</html>
