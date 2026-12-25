@@ -123,6 +123,7 @@
         <section id="section-catalog" class="space-y-6">
             <!-- Okunan Eser, Sayfa, Satın Alınan Oranları ve Overall Okuma Puanı Özet Kutusu -->
             <div id="catalog-progress-summary" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"></div>
+            <div id="current-reading" class="space-y-2"></div>
 
             <div class="premium-panel rounded-3xl border border-white/[0.08] p-5 sm:p-6 space-y-5">
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
@@ -258,7 +259,7 @@
                     <div>Cmt</div>
                     <div>Paz</div>
                 </div>
-                <div id="calendar-days-grid" class="grid grid-cols-7 gap-2"></div>
+                <div id="calendar-days-grid" class="grid grid-cols-7 gap-1 sm:gap-2"></div>
             </div>
         </section>
 
@@ -5073,133 +5074,88 @@
             }
             return null;
         }
-        // Ham HTML veya sayfa metni içinden yalnızca belirtilen class'lardaki sayıyı ayıklar
-        function extractPriceFromHtmlText(rawText, storeKey = '') {
-            const text = String(rawText || '');
-            if (!text) return null;
+        // Fiyatlar Supabase Edge Function üzerinden çekilir
+        const PRICE_FUNCTION_NAME = 'fetch-price'; // Supabase'deki fonksiyon adıyla birebir aynı olmalı
+        const PRICE_MAX_AGE_MS = 6 * 60 * 60 * 1000; // Kayıtlı fiyat 6 saat geçerli
+        const priceRequests = new Map();
+        const priceErrors = new Map();
 
-            // İş Bankası fiyat sınıfı: <p class="detailPrice a3">91<span>.00</span> <i>TL</i></p>
-            if (storeKey === 'iskultur') {
-                const detailPriceMatch = text.match(/class=["'][^"']*\bdetailPrice\b[^"']*["'][^>]*>([\s\S]*?)<\/p>/i);
-                if (detailPriceMatch && detailPriceMatch[1]) {
-                    const inner = detailPriceMatch[1];
-                    const wholeMatch = inner.match(/^\s*([\d.,]+)/);
-                    const spanFracMatch = inner.match(/<span[^>]*>\s*\.?(\d{1,2})\s*<\/span>/i);
-                    if (wholeMatch && wholeMatch[1]) {
-                        const wholeClean = wholeMatch[1].replace(/\s+/g, '').replace(',', '.');
-                        const fracClean = spanFracMatch && spanFracMatch[1] ? `.${spanFracMatch[1].padEnd(2, '0').slice(0, 2)}` : '';
-                        const combined = `${wholeClean}${fracClean}`;
-                        const num = Number(combined);
-                        if (!Number.isNaN(num) && num > 0) {
-                            return `${num.toFixed(2).replace('.', ',')} TL`;
-                        }
-                    }
-                }
-                return null;
-            }
-
-            // Amazon fiyat sınıfı: class="a-price-whole"
-            if (storeKey === 'amazon') {
-                const wholeRegex = /class=["'][^"']*\ba-price-whole\b[^"']*["'][^>]*>([\s\S]*?)<\/span>/i;
-                const amMatch = text.match(wholeRegex);
-                if (amMatch && amMatch[1]) {
-                    const strippedWhole = amMatch[1]
-                        .replace(/<[^>]+>/g, '')
-                        .replace(/[^\d.,]/g, '')
-                        .trim();
-                    if (strippedWhole) {
-                        const afterSnippet = text.slice(amMatch.index || 0, (amMatch.index || 0) + 320);
-                        const fracMatch = afterSnippet.match(/class=["'][^"']*\ba-price-fraction\b[^"']*["'][^>]*>\s*(\d{1,2})\s*<\/span>/i);
-                        const cleanWhole = strippedWhole.replace(/\./g, '').replace(',', '.');
-                        const cleanFrac = fracMatch && fracMatch[1] ? `.${fracMatch[1].padEnd(2, '0').slice(0, 2)}` : '';
-                        const num = Number(`${cleanWhole}${cleanFrac}`);
-                        if (!Number.isNaN(num) && num > 0) {
-                            return `${num.toFixed(2).replace('.', ',')} TL`;
-                        }
-                    }
-                }
-                return null;
-            }
-
-            return null;
+        function getCachedPrice(book, key, url) {
+            const meta = book.prices?.meta?.[key];
+            return meta && meta.url === url ? meta : null;
         }
 
-        // Verilen sayfa URL'sinden gerçek HTML içeriğini çekip hedef class içindeki sayıyı döndürür
-        async function fetchLiveStorePrice(urlStr, storeKey) {
-            const cleanUrl = String(urlStr || '').trim();
-            if (!cleanUrl) return null;
+        function priceLabel(book, key, url) {
+            const cached = getCachedPrice(book, key, url);
+            if (cached) return cached.price;
+            return priceErrors.get(url) || 'Fiyat alınıyor…';
+        }
 
-            const proxies = [
-                `https://api.allorigins.win/get?url=${encodeURIComponent(cleanUrl)}`,
-                `https://r.jina.ai/http://${cleanUrl.replace(/^https?:\/\//i, '')}`,
-                `https://corsproxy.io/?${encodeURIComponent(cleanUrl)}`
-            ];
+        function paintPrice(bookId, key, text) {
+            document.querySelectorAll('[data-price]').forEach(el => {
+                if (el.dataset.price === `${bookId}:${key}`) el.textContent = text;
+            });
+        }
 
-            for (const proxyUrl of proxies) {
+        function requestPrice(url) {
+            if (priceRequests.has(url)) return priceRequests.get(url);
+            const request = (async () => {
                 try {
-                    const controller = new AbortController();
-                    const timer = setTimeout(() => controller.abort(), 4500);
-                    const resp = await fetch(proxyUrl, { signal: controller.signal });
-                    clearTimeout(timer);
-                    if (!resp.ok) continue;
-
-                    const bodyText = await resp.text();
-                    let payloadText = bodyText;
-                    try {
-                        const jsonObj = JSON.parse(bodyText);
-                        if (jsonObj && typeof jsonObj.contents === 'string') {
-                            payloadText = jsonObj.contents;
-                        }
-                    } catch (_) {
-                        // Düz metin yanıtı doğrudan kullanılır
+                    if (new URL(url).pathname === '/') return { error: 'Kitabın sayfa linkini ekleyin' };
+                    if (!supabaseClient) return { error: 'Bulut bağlantısı yok' };
+                    const { data, error } = await supabaseClient.functions.invoke(PRICE_FUNCTION_NAME, { body: { url } });
+                    if (error) {
+                        console.warn('Fiyat fonksiyonu hatası:', error.context?.status, error.message);
+                        return { error: `Fiyat servisine ulaşılamadı (${error.context?.status || 'bağlantı yok'})` };
                     }
-
-                    const foundPrice = extractPriceFromHtmlText(payloadText, storeKey);
-                    if (foundPrice) return foundPrice;
-                } catch (_) {
-                    // Sıradaki vekil kaynağa geçilir
+                    return data?.price ? { price: data.price } : { error: data?.error || 'Fiyat bulunamadı' };
+                } catch (err) {
+                    console.warn('Fiyat alınamadı:', err);
+                    return { error: 'Fiyat alınamadı' };
+                } finally {
+                    priceRequests.delete(url);
                 }
-            }
-
-            return null;
+            })();
+            priceRequests.set(url, request);
+            return request;
         }
 
-        // Verilen kitap için aktif bağlantılardan yalnızca sayfadaki hedef class'lardaki fiyatı çeker
-        async function fetchPricesForBook(book, forceRefresh = false) {
+        async function fetchPricesForBook(bookId, forceRefresh = false) {
+            const findBook = () => (appState.books || []).find(b => b.id === bookId);
+            const book = findBook();
             if (!book) return;
-            if (!book.prices) book.prices = { iskultur: null, amazon: null, sahaf: null, updatedAt: null };
 
-            const nf = book.links?.notFound || {};
-            const stores = [
-                { key: 'iskultur', url: book.links?.iskultur || '' },
-                { key: 'amazon', url: book.links?.amazon || '' },
-                { key: 'sahaf', url: book.links?.sahaf || '' }
-            ];
+            await Promise.all(['iskultur', 'amazon'].map(async (key) => {
+                const url = String(book.links?.[key] || '').trim();
+                if (!url || book.links?.notFound?.[key]) return;
+                const cached = getCachedPrice(book, key, url);
+                if (!forceRefresh && cached && Date.now() - cached.at < PRICE_MAX_AGE_MS) return;
 
-            await Promise.all(stores.map(async (st) => {
-                const isDisabled = Boolean(nf[st.key]) || !String(st.url || '').trim();
-                if (isDisabled) {
-                    book.prices[st.key] = null;
-                    return;
+                priceErrors.delete(url);
+                if (forceRefresh) paintPrice(bookId, key, 'Fiyat alınıyor…');
+                const result = await requestPrice(url);
+
+                // Beklerken bulut eşitlemesi kitabı yenilemiş ya da link değişmiş olabilir
+                const current = findBook();
+                if (!current || String(current.links?.[key] || '').trim() !== url) return;
+
+                if (result.price) {
+                    current.prices = current.prices || {};
+                    current.prices[key] = result.price;
+                    current.prices.meta = { ...(current.prices.meta || {}), [key]: { url, price: result.price, at: Date.now() } };
+                    saveState();
+                    paintPrice(bookId, key, result.price);
+                } else {
+                    priceErrors.set(url, result.error);
+                    const old = getCachedPrice(current, key, url);
+                    paintPrice(bookId, key, old ? `${old.price} (eski)` : result.error);
                 }
-                if (!forceRefresh && book.prices[st.key] && book.prices[st.key] !== 'Fiyat bulunamadı') {
-                    return;
-                }
-
-                const livePrice = await fetchLiveStorePrice(st.url, st.key);
-                book.prices[st.key] = livePrice || 'Fiyat bulunamadı';
             }));
-
-            book.prices.updatedAt = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
-            saveState();
         }
 
         async function refreshBookPricesInModal(bookId) {
-            const book = (appState.books || []).find(b => b.id === bookId);
-            if (!book) return;
-            await fetchPricesForBook(book, true);
-            openBookDetailModal(book.id, bookModalEditMode);
-            showToast('Bağlantı fiyatları güncellendi.');
+            await fetchPricesForBook(bookId, true);
+            showToast('Fiyat sorgusu tamamlandı.');
         }
 
         function showToast(message) {
@@ -5548,6 +5504,7 @@
         function renderCatalogProgressSummary() {
             const container = document.getElementById('catalog-progress-summary');
             if (!container) return;
+            renderCurrentReading();
 
             const books = appState.books || [];
             const logs = appState.readingLogs || [];
@@ -6011,21 +5968,116 @@
 
                     <p class="text-sm text-stone-300 leading-relaxed">${escapeHtml(book.summary || 'Özet bulunmuyor.')}</p>
 
-                    <div class="flex flex-wrap gap-2.5 pt-2 border-t border-white/[0.08]">
-                        ${!nf.iskultur && iskulturVal ? `<a href="${escapeHtml(iskulturVal)}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/35 text-xs font-semibold">İş Kültür Sayfası</a>` : ''}
-                        ${!nf.amazon && amazonVal ? `<a href="${escapeHtml(amazonVal)}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 border border-sky-400/35 text-xs font-semibold">Amazon'da Gör</a>` : ''}
-                        ${!nf.sahaf && sahafVal ? `<a href="${escapeHtml(sahafVal)}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-400/35 text-xs font-semibold">Sahaf / Nadir</a>` : ''}
+                    <div class="flex flex-wrap items-start gap-2.5 pt-2 border-t border-white/[0.08]">
+                        ${[
+                            ['iskultur', iskulturVal, 'İş Kültür Sayfası', 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border-amber-400/35'],
+                            ['amazon', amazonVal, "Amazon'da Gör", 'bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 border-sky-400/35'],
+                            ['sahaf', sahafVal, 'Sahaf / Nadir', 'bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border-emerald-400/35']
+                        ].filter(([key, url]) => !nf[key] && url).map(([key, url, label, color]) => `
+                            <div class="flex flex-col items-center gap-1 max-w-[11rem]">
+                                <a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-xl border text-xs font-semibold ${color}">${label}</a>
+                                ${key === 'sahaf' ? '' : `<span data-price="${escapeHtml(book.id)}:${key}" class="text-xs font-bold text-stone-200 tabular-nums text-center">${escapeHtml(priceLabel(book, key, String(url).trim()))}</span>`}
+                            </div>`).join('')}
+                        ${[['iskultur', iskulturVal], ['amazon', amazonVal]].some(([key, url]) => !nf[key] && url)
+                            ? `<button type="button" onclick="refreshBookPricesInModal('${escapeHtml(book.id)}')" class="ml-auto px-3 py-2 text-[11px] text-stone-400 hover:text-stone-200 underline">Fiyatları yenile</button>` : ''}
                     </div>
 
+                    ${bookModalEditMode ? '' : `
+                    <form onsubmit="addReadingLogFromDetail(event, '${escapeHtml(book.id)}')" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-3 border-t border-white/[0.08]">
+                        <p class="sm:col-span-3 text-xs font-bold text-amber-200">Okuma aktivitesi ekle</p>
+                        <input id="detail-log-date" type="date" required value="${getLocalIsoDate()}" aria-label="Okuma tarihi" class="oy-input min-w-0 px-3 py-2 rounded-xl text-xs text-stone-100">
+                        <input id="detail-log-pages" type="number" min="1" max="${getRemainingPages(book)}" ${getRemainingPages(book) ? '' : 'disabled'} required placeholder="Okunan sayfa" class="oy-input px-3 py-2 rounded-xl text-xs text-stone-100">
+                        <button type="submit" class="px-3.5 py-2 rounded-xl bg-emerald-500/25 hover:bg-emerald-500/35 text-emerald-200 border border-emerald-400/40 text-xs font-bold">Kayıt Ekle</button>
+                        <p class="sm:col-span-3 text-xs text-stone-300">${escapeHtml(remainingNote(book))}</p>
+                    </form>`}
                     ${editFormHtml}
                 </div>
             `);
+
+            if (!bookModalEditMode) fetchPricesForBook(book.id);
         }
 
-        function openDayModal(isoDate) {
+        function getRemainingPages(book) {
+            const done = (appState.readingLogs || [])
+                .filter(l => l.bookId === book.id)
+                .reduce((s, l) => s + (Number(l.pagesRead) || 0), 0);
+            return Math.max(0, (Number(book.pages) || 0) - done);
+        }
+
+        function remainingNote(book) {
+            const left = getRemainingPages(book);
+            return left > 0
+                ? `${book.pages} sayfanın ${book.pages - left} sayfası okundu, ${left} sayfa kaldı.`
+                : 'Bu kitabın tüm sayfaları için okuma girilmiş.';
+        }
+
+        function updateRemaining(bookId, inputId, noteId) {
+            const book = (appState.books || []).find(b => b.id === bookId);
+            const input = document.getElementById(inputId);
+            const note = document.getElementById(noteId);
+            if (!book || !input || !note) return;
+            const left = getRemainingPages(book);
+            note.textContent = remainingNote(book);
+            input.max = left;
+            input.disabled = left === 0;
+        }
+
+        function addReadingLog(bookId, date, pagesRead) {
+            const book = (appState.books || []).find(b => b.id === bookId);
+            if (!book || !date || !Number.isInteger(pagesRead) || pagesRead <= 0) {
+                showToast('Geçerli bir tarih ve sayfa sayısı girin.');
+                return false;
+            }
+            const left = getRemainingPages(book);
+            if (pagesRead > left) {
+                showToast(left ? `En fazla ${left} sayfa girebilirsiniz.` : 'Bu kitapta okunacak sayfa kalmadı.');
+                return false;
+            }
+            appState.readingLogs.push({ id: `log-${Date.now()}`, date, bookId, pagesRead, note: '' });
+            saveState();
+            renderCalendarView();
+            renderAnalyticsSection();
+            showToast(`${pagesRead} sayfa okuma kaydedildi.`);
+            return true;
+        }
+
+        function addReadingLogFromDetail(event, bookId) {
+            event.preventDefault();
+            const date = document.getElementById('detail-log-date')?.value;
+            const pages = Number(document.getElementById('detail-log-pages')?.value);
+            if (addReadingLog(bookId, date, pages)) openBookDetailModal(bookId);
+        }
+
+        function renderCurrentReading() {
+            const box = document.getElementById('current-reading');
+            if (!box) return;
+            const books = appState.books || [];
+            let current = books.filter(b => b.reading && !b.read);
+            if (!current.length) {
+                const last = [...(appState.readingLogs || [])]
+                    .sort((a, b) => String(b.date).localeCompare(String(a.date)))
+                    .map(l => books.find(b => b.id === l.bookId))
+                    .find(b => b && !b.read && getRemainingPages(b) > 0);
+                current = last ? [last] : [];
+            }
+            box.innerHTML = current.map(b => `
+                <button type="button" onclick="openBookDetailModal('${escapeHtml(b.id)}')" class="premium-panel w-full flex items-center gap-4 p-4 rounded-3xl border border-amber-400/35 text-left">
+                    ${b.customCoverUrl ? `<img src="${escapeHtml(b.customCoverUrl)}" alt="" class="w-12 max-h-20 object-contain rounded-lg shrink-0">` : ''}
+                    <span class="min-w-0 block">
+                        <span class="block text-[11px] font-semibold text-amber-300">Şu an okuduğum</span>
+                        <span class="block font-serif text-lg font-bold text-stone-100">${escapeHtml(b.title)}</span>
+                        <span class="block text-xs text-stone-400">${escapeHtml(b.author)}</span>
+                        <span class="block text-xs text-stone-300 tabular-nums">${escapeHtml(remainingNote(b))}</span>
+                    </span>
+                </button>`).join('');
+        }
+
+        function openDayModal(isoDate, selectedId) {
             const dayLogs = (appState.readingLogs || []).filter(l => l.date === isoDate);
             const totalDayPages = dayLogs.reduce((s, l) => s + (Number(l.pagesRead) || 0), 0);
-            const bookOptions = (appState.books || []).map(b => `<option value="${escapeHtml(b.id)}">${escapeHtml(b.title)} (${escapeHtml(b.author)})</option>`).join('');
+            const sorted = [...(appState.books || [])].sort((x, y) => (Number(x.seriesNo) || 9999) - (Number(y.seriesNo) || 9999));
+            const selected = sorted.find(x => x.id === selectedId) || sorted.find(x => x.reading && !x.read) || sorted[0];
+            const bookOptions = sorted.map(b => `<option value="${escapeHtml(b.id)}" ${b === selected ? 'selected' : ''}>${b.seriesNo ? `${Number(b.seriesNo)}- ` : ''}${escapeHtml(b.title)} (${escapeHtml(b.author)})</option>`).join('');
             const logsHtml = dayLogs.length > 0
                 ? dayLogs.map(l => {
                     const b = (appState.books || []).find(x => x.id === l.bookId);
@@ -6057,25 +6109,21 @@
                     </div>
                     <div class="space-y-2 max-h-40 overflow-y-auto">${logsHtml}</div>
                     <form onsubmit="addReadingLogForDate(event, '${escapeHtml(isoDate)}')" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-white/[0.08]">
-                        <select id="day-log-book" class="oy-input px-3 py-2 rounded-xl text-xs text-stone-100">${bookOptions}</select>
-                        <input id="day-log-pages" type="number" min="1" max="1500" required placeholder="Okunan sayfa" class="oy-input px-3 py-2 rounded-xl text-xs text-stone-100">
+                        <select id="day-log-book" onchange="updateRemaining(this.value, 'day-log-pages', 'day-log-note')" class="oy-input px-3 py-2 rounded-xl text-xs text-stone-100">${bookOptions}</select>
+                        <input id="day-log-pages" type="number" min="1" required placeholder="Okunan sayfa" class="oy-input px-3 py-2 rounded-xl text-xs text-stone-100">
                         <button type="submit" class="px-3.5 py-2 rounded-xl bg-emerald-500/25 hover:bg-emerald-500/35 text-emerald-200 border border-emerald-400/40 text-xs font-bold">Kayıt Ekle</button>
+                        <p id="day-log-note" class="sm:col-span-3 text-xs text-amber-200"></p>
                     </form>
                 </div>
             `);
+            if (selected) updateRemaining(selected.id, 'day-log-pages', 'day-log-note');
         }
 
         function addReadingLogForDate(event, isoDate) {
             event.preventDefault();
             const bookId = document.getElementById('day-log-book')?.value;
-            const pagesRead = Number(document.getElementById('day-log-pages')?.value || 0);
-            if (!bookId || pagesRead <= 0) return;
-            appState.readingLogs.push({ id: `log-${Date.now()}`, date: isoDate, bookId, pagesRead, note: '' });
-            saveState();
-            renderCalendarView();
-            renderAnalyticsSection();
-            openDayModal(isoDate);
-            showToast(`${pagesRead} sayfa okuma kaydedildi.`);
+            const pages = Number(document.getElementById('day-log-pages')?.value);
+            if (addReadingLog(bookId, isoDate, pages)) openDayModal(isoDate, bookId);
         }
 
         // Seçilen okuma kaydını silmeden önce onay pop-up'ı açar
@@ -6101,6 +6149,7 @@
         }
 
         function renderCalendarView() {
+            renderCatalogProgressSummary();
             const gridEl = document.getElementById('calendar-days-grid');
             const titleEl = document.getElementById('calendar-month-title');
             const summaryEl = document.getElementById('calendar-month-summary');
@@ -6147,10 +6196,10 @@
                             : 'bg-white/[0.025] border-white/[0.07] text-stone-200 hover:bg-white/[0.06]';
 
                 cellsHtml.push(`
-                    <button type="button" onclick="openDayModal('${iso}')" class="min-h-[76px] sm:min-h-[88px] p-2 rounded-2xl border text-left transition flex flex-col justify-between ${toneClass}">
-                        <div class="flex items-center justify-between gap-1">
+                    <button type="button" onclick="openDayModal('${iso}')" class="min-w-0 min-h-[76px] sm:min-h-[88px] p-1 sm:p-2 rounded-2xl border text-left transition flex flex-col justify-between ${toneClass}">
+                        <div class="flex flex-col items-center gap-0.5 sm:flex-row sm:justify-between sm:gap-1">
                             <span class="text-xs font-bold tabular-nums ${isToday ? 'px-1.5 py-0.5 rounded-md bg-sky-400 text-slate-950' : ''}">${cellDate.getDate()}</span>
-                            ${isToday ? '<span class="text-[9px] font-bold uppercase tracking-wider text-sky-300">Bugün</span>' : ''}
+                            ${isToday ? '<span class="text-[8px] sm:text-[9px] leading-none font-bold sm:uppercase sm:tracking-wider text-sky-300 whitespace-nowrap">Bugün</span>' : ''}
                         </div>
                         <div class="mt-1">
                             ${dayPages > 0
